@@ -670,7 +670,7 @@ A file never goes in tiny.db. Store the bytes with tiny.files and keep the id in
   own. Never split a file into base64 pieces across tiny.db entries — tiny.db refuses values
   that hold files (415), and pieces are exactly what a failed upload leaves behind forever.
 - Scoped exactly like tiny.db: private mode keeps each person's files to themselves, shared
-  mode pools them, team mode walls them per space. A file outside the caller's scope is a 404,
+  mode pools them. A file outside the caller's scope is a 404,
   the way a key outside it reads as null.
 - The url is relative and only answers inside this app's pages, signed in. It is not a link to
   hand out — there is no public URL for a file, on purpose.
@@ -695,28 +695,8 @@ up both sides yourself.
 
 - private (default) — every user gets their own data
 - shared           — one pool everyone reads and writes
-- team             — data belongs to a space; one space cannot read another's,
-                     enforced server-side. Spaces are account-wide: one list per
-                     account, used by every team-mode app it owns. Use for anything
-                     multi-tenant.
 
-Spaces come in two kinds, and multi-tenant wants the second one:
-
-- team    your colleagues. Holds apps and your plan. Members hold a paid seat, see your
-          dashboard, and must be on YOUR email domain.
-- tenant  one of your CUSTOMERS. Holds only their data. Their people can be on any domain,
-          cost nothing, and see their own rows and nothing else — no dashboard, no apps.
-
-So a CRM serving Acme and Beta is ONE app in your own space, data_mode team, with a
-tenant space per customer (made in Settings → Customers). The app lives with you; the
-customer's space partitions its rows. The kind cannot be changed later.
-
-By default every space in the account can open a team-mode app, each walled into its
-own data. When one customer buys an app the others should not even open, close the door with
-set_space_access: 'listed' plus the spaces allowed in (paid plans only; the app's own
-space always may).
-
-App code is identical in all three; only the scope the server applies changes.
+App code is identical in both; only the scope the server applies changes.
 
 ## Rules (optional): validation users cannot bypass
 
@@ -777,7 +757,7 @@ Through the Tiniest Cloud MCP server:
 - `deploy(slug, files)` always saves a draft; nothing goes live from a deploy. The person puts it live with Publish in the build view; there is no tool for you to publish. Publish refuses a version whose code calls `tiny.*` but never loads /sdk.js, and says why
 - `unpublish(slug)` takes an app offline without deleting anything (its address says it is not published; data, versions and app keys are untouched); Publish in the build view brings it back
 - `set_webhook`, `list_webhooks`, if your connection has them — addresses other services call (see "Receiving from other services")
-- `share`, `set_data_mode`, `set_space`, `set_space_access` — access and tenancy; `list_spaces` names the person's spaces and who is in each, with roles
+- `share`, `set_data_mode`, `set_space` — who can open an app, its data mode, the space it lives in; `list_spaces` names the person's spaces and who is in each, with roles
 - `set_domain(slug, hostname)` — puts an app on a domain the owner has (a paid plan): the reply gives the two DNS records to add, and calling it again with the same hostname checks them. One per app; the app keeps its own address meanwhile
 - `list_prompts`, `save_prompt` — the prompts the person keeps on Tiniest Cloud for any agent to reuse, and a directory of ideas; each one is something to build and deploy
 - `create_app_key`, `list_app_keys` — keys for the person's own scripts and servers (see "Reaching an app's data from a script"); the list shows names and last four characters, never a key
@@ -812,8 +792,7 @@ Tiniest Cloud web page, which takes the same 40 MB.
 For teams there are spaces, made and given their people in Tiniest Cloud's dashboard (the space
 menu, then Settings → Members); `set_space` moves an app into one — every member can open it, they get
 the `member` role for rules, and a space admin can manage every app in it. Personal apps
-("My Apps") are unaffected. The same space list also scopes data for
-`data_mode: "team"` apps — see below.
+("My Apps") are unaffected.
 
 `modernize_app` rewrites an already-deployed app to fit this architecture — localStorage
 becomes tiny.db, calls to the app's own backend (fetch("/api/…"), axios, a dev server) become
@@ -1058,7 +1037,7 @@ the owner's call — never assume one is on:
   per-address hourly limit. An assistant or generator on a public page.
 
 Deletes always need a sign-in. In private data mode a visitor reads and writes the OWNER's own
-scope; in shared mode, the pool; team mode is refused. Rules (`tiny.rules.json`) still apply
+scope; in shared mode, the pool. Rules (`tiny.rules.json`) still apply
 with an empty role set, which is how an app keeps some keys out of public view while others are
 readable.
 
@@ -1193,9 +1172,7 @@ allowance, small on Free, which the space's apps share. A run that throws or tim
     })
 
 Rules the platform enforces: a job reads and writes ONE scope — the pool in shared mode, the
-OWNER's own data in private mode, and in team mode the data of the team space the app lives in,
-with the owner's roles there (an app kept in a personal space has no one space, so its jobs are
-refused — move it into a team space). Model calls are billed to the owner.
+OWNER's own data in private mode. Model calls are billed to the owner.
 Per run: 60 steps, 10 fetches, 3 model calls, 3 notifies, 2 run steps, 30 seconds. Schedules:
 `every_minutes` or `daily_at` + `timezone` — or neither, for a job that runs only when a
 webhook triggers it (below) or on demand. The shortest interval, the number of jobs and the run
@@ -1216,7 +1193,7 @@ Each delivery — JSON, a form, or text, up to 256 KB — is saved as one record
 `tiny.db.list("lead:")` reads them oldest first and `tiny.db.watch("lead:", …)` shows each one
 the moment it lands. The record is the body itself: a JSON object as sent, a form as its
 fields, text as `{ text }`. It is written the way a job writes — the pool in shared mode, the
-owner's own data in private mode, the app's team space in team mode — and the app's rules apply: a
+owner's own data in private mode — and the app's rules apply: a
 schema in `tiny.rules.json` refuses a delivery that does not fit, and the sender is told so.
 A body carrying a file (a long base64 attachment) is refused; a webhook saves records.
 
@@ -1266,7 +1243,7 @@ own address, the same endpoints the SDK uses:
 
 A key reaches that app's data and nothing else — no AI, no tiny.fetch, no files, no functions —
 and sees what a scheduled job sees: the pool in a shared app, the owner's own data in a private
-one, the app's team space in team mode. The app's rules apply. A `read` key cannot write;
+one. The app's rules apply. A `read` key cannot write;
 writes made with a key have `created_by: null`. The key is shown once. Never put one in a page
 or a public repository: anyone holding it can do what it allows. The owner revokes it from the
 app's Secrets page (Other tools tab) in Tiniest Cloud.
@@ -1309,8 +1286,8 @@ delete, list, page, count, sum, groupBy), `tiny.fetch` (the app's connections) a
 (generate, judge).
 
 Whose data: the CALLER's, exactly the scope the page reaches — their own in private mode, the
-shared pool in shared mode, their space in team mode. So anything everyone must see the same —
-seats, stock, prices, a leaderboard — needs shared (or team) mode; in private mode every person
+shared pool in shared mode. So anything everyone must see the same —
+seats, stock, prices, a leaderboard — needs shared mode; in private mode every person
 has their own copy, and a function cannot reach anyone else's. It returns any JSON value; what it
 throws is what `tiny.call` rejects with, so throw messages written for the person using the app.
 `console.log` goes to the owner's log, never to the page.
