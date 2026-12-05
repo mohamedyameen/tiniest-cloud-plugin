@@ -44,10 +44,10 @@ agent gets wrong when it treats this like ordinary web hosting:
 The server cannot read your disk. Read the files yourself and pass their contents to `deploy`.
 Every deploy is a new immutable version, saved as a draft: nothing goes live from a deploy.
 The person looks at it in the build view and publishes it there, and earlier versions stay
-restorable with `rollback`.
-`deploy` with `publish: false` saves a draft without changing what visitors see; `preview_app`
-with its `version` opens it at the app's preview address (the owner's only); `publish` puts it
-live. `unpublish` takes an app offline without deleting anything, and `publish` brings it back.
+restorable with `rollback`. Look at your work in the build view too, and open no other address
+for the app: `preview_app` with a `version` shows a draft at its preview address (the owner's
+only) when the person asks to see it on its own. `unpublish` takes an app offline without
+deleting anything, and Publish in Tiniest Cloud brings it back.
 
 If a deploy reports that an app uses `localStorage` or calls its own backend, `modernize_app`
 converts it to the platform's own storage and sign-in.

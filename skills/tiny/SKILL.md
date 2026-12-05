@@ -336,8 +336,9 @@ a website's reading text stays selectable throughout.
 **Accessible is part of looking good.** Visible focus rings, a label on every input and icon
 button, never colour alone to carry meaning, headings in order.
 
-**Look before you call it done.** After deploying, open it with preview_app in light and dark
-and at a phone's width, and fix what is off: edges that don't line up, cramped spacing, colour
+**Look before you call it done.** After deploying, look at it in the build view, the page open
+beside the chat: at a laptop's width and a phone's (resize your browser), in light and dark (the
+app's own theme switch), and fix what is off: edges that don't line up, cramped spacing, colour
 that means nothing, an empty state that says nothing.
 
 **Each kind of build has its own playbook** — app, website, dashboard, presentation, form — with
@@ -673,12 +674,20 @@ A file never goes in tiny.db. Store the bytes with tiny.files and keep the id in
   mode pools them. A file outside the caller's scope is a 404,
   the way a key outside it reads as null.
 - The url is relative and only answers inside this app's pages, signed in. It is not a link to
-  hand out — there is no public URL for a file, on purpose.
+  hand out. The one exception is an image the OWNER publishes through the tools below.
 - Deleting the record does not delete the file, and vice versa. Delete both — including a
   chat message's attachment when the message goes.
 - tiny.ai's `images` option reads stored images only; passing a video or PDF is a 400.
 - Visitors with no account can READ files when `public_reads` is on (see the grants below);
   uploads always need a sign-in. Rules (tiny.rules.json) do not apply to files.
+- A file you have outside a browser (a poster you made, a chart, a PDF) goes into an app with
+  `start_file_upload`: it returns an address your code sends the bytes to in one PUT, then
+  `finish_file_upload` checks them and makes them a file the app reads by its id, in the
+  owner's own scope. With `public: true` a picture (JPEG, PNG, WebP or GIF) or a video (MP4
+  or MOV) also gets a link anyone can open, at the app's address under `/_api/public/files/` —
+  for a picture or video another service fetches by URL when it posts it. Nothing else about
+  the app opens. Publish only what is meant to be seen; a page can never publish a file, only
+  the owner's tools can.
 
 ## Data model
 
@@ -725,8 +734,10 @@ shared app, where nobody edits anyone else's post:
 
 It uses the entry's `created_by`, which the platform stamps. Reads cannot be limited to your
 own entries this way; private data mode does that. Schema supports type,
-required, properties, enum, minimum, maximum, minLength, maxLength, items,
-additionalProperties, description — not "pattern". An invalid file fails the deploy.
+required, properties, enum, minimum, maximum, minLength, maxLength, items, minItems, maxItems,
+additionalProperties, description — not "pattern", "format", "const", "oneOf" or "$ref".
+`rules` is a list, never an object keyed by prefix. An invalid file is refused before anything
+builds, and the refusal says what to change.
 
 A rule may also carry a `judge` condition, for what a schema cannot say:
 
@@ -851,13 +862,16 @@ until the person presses Publish there.
 Apps are gated by a sign-in, so opening an app's normal URL only ever shows the login page.
 Do NOT look for a password or ask for one — there is no credential for you to type.
 
-If you can open a browser, use `preview_app` instead. It gives you a one-time URL that
-opens the app ALREADY SIGNED IN as the connected account. That is the whole answer to
-"let me go and look at it". For a draft, pass its `version` (or `preview: true` for the
-newest): the link opens the app's preview address, `<app>--preview`, which shows that version
-to the app's owner and space admins only, with the app's real data, while the live app is unchanged.
+To look at your own work, look at the build view: it runs the newest version, a draft included,
+already signed in. That is the whole answer to "let me go and look at it". To see another width,
+resize your browser (a wide build view also has Laptop, Tablet and Phone). Open nothing else
+beside it: not the app's address, and not its preview address (`<app>--preview`), which the
+build view opens in a new tab when the person wants it.
+Only when the person asks for a draft on its own, call `preview_app` with its `version` (or
+`preview: true` for the newest): the link shows that version to the app's owner and space admins
+only, with the app's real data, while the live app is unchanged.
 
-Whether or not you can, these are worth doing:
+Whether or not you can open a browser, these are worth doing:
 
 - `read_app_data` — read what the app has actually stored. This is the real check on
   whether a write worked, whether the shape is what you intended, whether a key ended up
@@ -922,16 +936,42 @@ messages, or anything a user of the app might read.
 
 ## Migrating an existing framework app
 
-The platform never sees React, Vue, Svelte, or Angular — it serves the folder their build
-emits. What breaks in a migrated app is its data layer, which was written against a
-server that is not here. The conversion is mechanical:
+A project someone brings keeps its framework: its pages, components and styles are not
+rewritten onto a starter. Tiniest Cloud serves the static site the framework builds, beside its
+own backend, and runs no framework server. So two things change, and only those: one build
+setting, and the files that only a server could run. A deploy of source checks both before it
+builds and names every file to change in one reply.
 
-1. Build config: a static build at the site root. Vite: the default `base` (remove
-   `base: "./"`). Next.js: `output: "export"` (server components, API routes, and SSR do
-   not run here). Nuxt:
-   `nuxt generate`. SvelteKit: adapter-static. Angular: its build in
-   `dist/<project>/browser` is found inside the project folder.
-2. Add `<script src="/sdk.js"></script>` to the HTML template, before the bundle.
+1. The build setting, per framework. Send the SOURCE (or build first, with a shell); the
+   platform runs the right command and finds the output folder itself.
+   - Vite, CRA, Vue CLI, Angular, Docusaurus, VitePress, Eleventy, Gatsby, Astro (static):
+     nothing to set. Keep Vite's default `base` (remove `base: "./"`).
+   - Next.js: in next.config, `output: "export"` and `images: { unoptimized: true }`; remove
+     `cacheComponents`, `partialPrefetching` and `experimental.ppr` (create-next-app adds them
+     and a static export refuses them).
+   - Nuxt: nothing to set; it is built with `nuxt generate`.
+   - React Router (framework mode): `ssr: false` in react-router.config. Remix: `ssr: false`
+     in the options of `remix()` in vite.config. Both are SPA mode.
+   - SvelteKit: `@sveltejs/adapter-static` as `adapter({ fallback: "index.html" })`.
+   - Astro with an adapter: remove `output: "server"` so the pages are written at build;
+     the adapter can stay.
+2. Add the SDK tag, `<script src="/sdk.js"></script>`, before the app's own scripts: in
+   index.html for Vite; in the root layout's `<head>` for Next.js (app/layout.tsx) and
+   SvelteKit (src/app.html); in nuxt.config `app.head.script` for Nuxt; in root.tsx for React
+   Router. Files the SDK reads (`tiny.rules.json`, `_functions/`) go in the folder the
+   framework copies as it is: `public/`, or `static/` in SvelteKit, Gatsby and Docusaurus.
+   `tiny` exists only in the browser. A framework that writes its pages at build time
+   (Next.js, Nuxt, SvelteKit, Astro) renders them once with no browser, so call `tiny.*` from
+   an effect or an event handler in a client component, never while the page renders.
+   What only a server could run has no place to run:
+   - Next.js route handlers, API routes, Server Actions, getServerSideProps, middleware,
+     cookies() and headers(); Nuxt's `server/` folder; SvelteKit's `+page.server`,
+     `+server` and form actions; React Router's `loader` and `action` (they become
+     `clientLoader` and `clientAction`). Each becomes a tiny.db call from the page or a
+     backend function (steps 3 and after), and the file is deleted.
+   - A page per id (`/orders/[id]`) is written at build time, so the build must know every
+     id (Next.js `generateStaticParams`). For ids that only exist in the browser, as records
+     in tiny.db, make it one page that reads the id from the address: `/orders?id=…`.
 3. Replace the API client. Each call to the app's own backend has a tiny.db equivalent:
    GET a list → `tiny.db.list(prefix)`; GET one → `tiny.db.get(key)`; POST/PUT/PATCH →
    `tiny.db.set(key, record)` with the id minted in the browser; DELETE →
@@ -967,7 +1007,9 @@ Rules the platform enforces, so design around them:
 
 - A connection reaches ONE host. `path` is appended to its base URL; it cannot name a host.
 - The secret is attached by the server (as a bearer token, a header, a query parameter or
-  basic auth). The app never sends or sees it; an auth header the app sets is ignored.
+  basic auth). The app never sends or sees it; an auth header the app sets is ignored. Where
+  an answer repeats the key (paging links often carry it), it reads REDACTED; to follow such a
+  link, pass its path and query back through the same connection, which puts the key back.
 - https only. No redirects followed. 10 s timeout, 256 KB request, 2 MB response.
 - Limits: a burst per minute per app, and a monthly count from the owner's plan shared by every app in the space (with a quiet daily guard of a tenth of it). Every plan's numbers are on the platform's /pricing.md page.
 - Visitors with no account may call a connection only if the owner marked it public AND the
@@ -1068,10 +1110,16 @@ letting the call 401 — and if the owner wants it public, tell them which flag 
 
 ### The sign-in page in the app's look — tiny.brand.json
 
-Visitors sign in on a page the platform serves, dressed as the app: its icon, the name from its
-`<title>`, its `theme-color` on the button and in a brand panel with its description, and
-the colours its stylesheet sets up — `--background`, `--foreground` and `--primary` on
-`:root` and `.dark`, as a Tailwind/shadcn theme names them — by day and at night. For
+Every app has its own sign-in: visitors sign in on a page at the app's own address
+(`/_auth/sign-in`), with an account that exists for that app alone, and nothing on it says
+Tiniest Cloud beyond a small "Secured by" line on the free plan. Which ways in it offers (a
+password, an emailed link, Google, Microsoft, Apple, a company's own sign-in, a Tiniest Cloud
+account) and whether new people may sign up is the owner's choice, in Users → Sign-in settings:
+never build a sign-in of your own for any of them. `tiny.login()` and the sign-in gate both go there. The platform
+serves it, dressed as the app: its icon, the name from its `<title>`, its `theme-color` on
+the button and in a brand panel with its description, and the colours its stylesheet sets up —
+`--background`, `--foreground` and `--primary` on `:root`, as a Tailwind/shadcn theme
+names them — always in the app's light colours. For
 what a page cannot declare, ship `tiny.brand.json` beside index.html (with the starters, in
 `public/`, so the build copies it) and fill it from the design you built. `image` is a
 picture for the brand panel — a tall photo with no words on it, not the share card:

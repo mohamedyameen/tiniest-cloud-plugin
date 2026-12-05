@@ -242,8 +242,9 @@ a website's reading text stays selectable throughout.
 **Accessible is part of looking good.** Visible focus rings, a label on every input and icon
 button, never colour alone to carry meaning, headings in order.
 
-**Look before you call it done.** After deploying, open it with preview_app in light and dark
-and at a phone's width, and fix what is off: edges that don't line up, cramped spacing, colour
+**Look before you call it done.** After deploying, look at it in the build view, the page open
+beside the chat: at a laptop's width and a phone's (resize your browser), in light and dark (the
+app's own theme switch), and fix what is off: edges that don't line up, cramped spacing, colour
 that means nothing, an empty state that says nothing.
 
 **Each kind of build has its own playbook** — app, website, dashboard, presentation, form — with
@@ -332,7 +333,7 @@ apps never come out the same. Every font here is on npm as `@fontsource/<name>` 
 - No control the browser draws: dates use the calendar, dropdowns the select, hints the tooltip,
   questions a dialog — all styled to the theme.
 - None of the giveaways (the design guide's "What gives generated UI away").
-- You looked at it: preview_app, light and dark, at a laptop's width and a phone's.
+- You looked at it in the build view: light and dark, at a laptop's width and a phone's.
 
 ## Playbooks
 
